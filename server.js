@@ -2,7 +2,7 @@
 // Запуск:  npm i ws  &&  node server.js   ->  http://localhost:8000
 const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
-const PORT = process.env.PORT || 8000, NS = 3040; // NS = число мест в арене (как в arena2.html)
+const PORT = process.env.PORT || 8000, NS = 9840; // NS = число мест в арене (как в arena2.html)
 const players = new Map();
 let nid = 1;
 
@@ -37,7 +37,7 @@ wss.on('connection', ws => {
     }
     const p = players.get(ws.pid); if (!p) return;
     if (m.t === 'seat' && m.seat === -1) { p.seat = -1; bc({ t: 'seat', id: p.id, seat: -1 }, ws); }
-    else if (m.t === 'move') { const f = v => Math.max(-120, Math.min(120, +v || 0)); p.x = f(m.x); p.z = f(m.z); p.ry = +m.ry || 0; bc({ t: 'move', id: p.id, x: p.x, z: p.z, ry: p.ry }, ws); }
+    else if (m.t === 'move') { const f = v => Math.max(-120, Math.min(120, +v || 0)); p.x = f(m.x); p.z = f(m.z); p.ry = +m.ry || 0; p.y = Math.max(0, Math.min(5, +m.y || 0)); bc({ t: 'move', id: p.id, x: p.x, z: p.z, ry: p.ry, y: p.y }, ws); }
     else if (m.t === 'chat') { const now = Date.now(); if (now - (ws.lastChat || 0) < 600) return; ws.lastChat = now; const text = String(m.text || '').replace(/[<>]/g, '').trim().slice(0, 120); if (text) bc({ t: 'chat', id: p.id, name: p.av.name, text }, ws); }
     else if (m.t === 'seat') {
       if (valid(m.seat) && !busy(m.seat, p)) { p.seat = m.seat; bc({ t: 'seat', id: p.id, seat: p.seat }, ws); }
