@@ -25,21 +25,25 @@ const send = (ws, m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
 const bc = (m, ex) => wss.clients.forEach(c => c !== ex && send(c, m));
 
 wss.on('connection', ws => {
+  send(ws, { t: 'init', players: [...players.values()] }); // лобби: видно, кто где сидит
   ws.on('message', d => {
     let m; try { m = JSON.parse(d); } catch (e) { return; }
-    if (m.t === 'hello' && !ws.pid) {
+    if (m.t === 'enter' && !ws.pid) {
       if (players.size >= NS) return ws.close();
       let s = m.seat; if (!valid(s) || busy(s)) do s = Math.floor(Math.random() * NS); while (busy(s));
-      const p = { id: ws.pid = nid++, av: clean(m.av), seat: s }; players.set(p.id, p);
-      send(ws, { t: 'init', id: p.id, seat: p.seat, players: [...players.values()].filter(x => x !== p) });
+      const p = { id: ws.pid = nid++, av: clean(m.av), seat: s, x: 0, z: 0, ry: 0 }; players.set(p.id, p);
+      send(ws, { t: 'entered', id: p.id, seat: p.seat });
       return bc({ t: 'join', p }, ws);
     }
     const p = players.get(ws.pid); if (!p) return;
-    if (m.t === 'seat') {
+    if (m.t === 'seat' && m.seat === -1) { p.seat = -1; bc({ t: 'seat', id: p.id, seat: -1 }, ws); }
+    else if (m.t === 'move') { const f = v => Math.max(-120, Math.min(120, +v || 0)); p.x = f(m.x); p.z = f(m.z); p.ry = +m.ry || 0; bc({ t: 'move', id: p.id, x: p.x, z: p.z, ry: p.ry }, ws); }
+    else if (m.t === 'chat') { const now = Date.now(); if (now - (ws.lastChat || 0) < 600) return; ws.lastChat = now; const text = String(m.text || '').replace(/[<>]/g, '').trim().slice(0, 120); if (text) bc({ t: 'chat', id: p.id, name: p.av.name, text }, ws); }
+    else if (m.t === 'seat') {
       if (valid(m.seat) && !busy(m.seat, p)) { p.seat = m.seat; bc({ t: 'seat', id: p.id, seat: p.seat }, ws); }
       else send(ws, { t: 'seat', id: p.id, seat: p.seat }); // место занято — остаёмся на прежнем
     } else if (m.t === 'av') { p.av = clean(m.av); bc({ t: 'av', id: p.id, av: p.av }, ws); }
-    else if (m.t === 'emote') bc({ t: 'emote', id: p.id, k: ['cheer', 'clap', 'fire'].includes(m.k) ? m.k : 'cheer' }, ws);
+    else if (m.t === 'emote') bc({ t: 'emote', id: p.id, k: ['cheer', 'clap', 'fire', 'wave', 'like', 'heart', 'dance', 'facepalm', 'point', 'whistle'].includes(m.k) ? m.k : 'cheer' }, ws);
   });
   ws.on('close', () => { if (players.delete(ws.pid)) bc({ t: 'leave', id: ws.pid }); });
 });
